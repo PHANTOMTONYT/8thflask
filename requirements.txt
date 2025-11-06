@@ -1,0 +1,18 @@
+# Core dependencies
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+aiofiles==24.1.0
+
+# Computer Vision & ML
+opencv-python==4.11.0.86
+numpy>=1.24.0
+ultralytics==8.3.63
+supervision>=0.26.0
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Utilities
+Pillow>=10.0.0
+pyyaml>=6.0
+requests>=2.31.0
