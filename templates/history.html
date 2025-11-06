@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video History - Person Tracker</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 0;
+        }
+
+        /* Navigation Bar */
+        .navbar {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 0;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .navbar-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 30px;
+        }
+
+        .navbar-brand {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        .navbar-menu {
+            display: flex;
+            gap: 10px;
+            list-style: none;
+        }
+
+        .navbar-item {
+            position: relative;
+        }
+
+        .navbar-link {
+            text-decoration: none;
+            color: #333;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.3s;
+            display: block;
+        }
+
+        .navbar-link:hover {
+            background: #f0f0ff;
+            color: #667eea;
+        }
+
+        .navbar-link.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .main-wrapper {
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 50px;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .video-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 25px;
+            margin-top: 20px;
+        }
+
+        .video-card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.1);
+            overflow: hidden;
+            transition: transform 0.3s, box-shadow 0.3s;
+            cursor: pointer;
+        }
+
+        .video-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 5px 25px rgba(0,0,0,0.15);
+        }
+
+        .video-card-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+        }
+
+        .video-card-title {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-bottom: 5px;
+            word-break: break-word;
+        }
+
+        .video-card-date {
+            font-size: 0.9em;
+            opacity: 0.9;
+        }
+
+        .video-card-body {
+            padding: 20px;
+        }
+
+        .video-stat {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .video-stat:last-child {
+            border-bottom: none;
+        }
+
+        .stat-label {
+            color: #666;
+            font-weight: 600;
+        }
+
+        .stat-value {
+            color: #667eea;
+            font-weight: bold;
+            font-size: 1.1em;
+        }
+
+        .zone-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 5px;
+        }
+
+        .zone-badge {
+            background: #f0f0ff;
+            color: #667eea;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+
+        .video-card-footer {
+            padding: 15px 20px;
+            background: #f8f9fa;
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+            text-decoration: none;
+            text-align: center;
+            display: block;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 3px 10px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        .no-data {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+        }
+
+        .no-data-icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+        }
+
+        .no-data-text {
+            font-size: 1.2em;
+            margin-bottom: 10px;
+        }
+
+        .no-data-subtext {
+            color: #999;
+        }
+
+        .filter-bar {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 25px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+
+        .search-box {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .search-box:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar">
+        <div class="navbar-content">
+            <a href="/" class="navbar-brand">🎥 Person Tracker</a>
+            <ul class="navbar-menu">
+                <li class="navbar-item">
+                    <a href="/" class="navbar-link">📤 Video Upload</a>
+                </li>
+                <li class="navbar-item">
+                    <a href="/history" class="navbar-link active">📊 History</a>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="main-wrapper">
+        <div class="container">
+            <header>
+                <h1>📊 Video Processing History</h1>
+                <p class="subtitle">View all processed videos and analytics</p>
+            </header>
+
+            <div class="content">
+                <div class="loading" id="loading">
+                    <div class="spinner"></div>
+                    <p>Loading video history...</p>
+                </div>
+
+                <div id="content" style="display: none;">
+                    <div class="filter-bar">
+                        <input type="text" id="searchBox" class="search-box" placeholder="🔍 Search videos...">
+                    </div>
+
+                    <div class="video-grid" id="videoGrid"></div>
+
+                    <div class="no-data" id="noData" style="display: none;">
+                        <div class="no-data-icon">📁</div>
+                        <div class="no-data-text">No processed videos found</div>
+                        <div class="no-data-subtext">Upload and process a video to see it here</div>
+                        <a href="/" class="btn btn-primary" style="max-width: 200px; margin: 20px auto;">Upload Video</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let allVideos = [];
+
+        async function loadHistory() {
+            try {
+                const response = await fetch('/api/history');
+                const data = await response.json();
+                allVideos = data.videos;
+
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('content').style.display = 'block';
+
+                if (allVideos.length === 0) {
+                    document.getElementById('noData').style.display = 'block';
+                } else {
+                    renderVideos(allVideos);
+                }
+            } catch (error) {
+                console.error('Error loading history:', error);
+                document.getElementById('loading').innerHTML = `
+                    <h2 style="color: #dc3545;">Error Loading History</h2>
+                    <p>${error.message}</p>
+                `;
+            }
+        }
+
+        function formatDate(timestamp) {
+            const date = new Date(timestamp * 1000);
+            return date.toLocaleString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+
+        function renderVideos(videos) {
+            const grid = document.getElementById('videoGrid');
+
+            if (videos.length === 0) {
+                grid.style.display = 'none';
+                document.getElementById('noData').style.display = 'block';
+                return;
+            }
+
+            grid.style.display = 'grid';
+            document.getElementById('noData').style.display = 'none';
+
+            grid.innerHTML = videos.map(video => {
+                if (!video.has_data) {
+                    return `
+                        <div class="video-card">
+                            <div class="video-card-header">
+                                <div class="video-card-title">${video.original_name}</div>
+                                <div class="video-card-date">${formatDate(video.processed_date)}</div>
+                            </div>
+                            <div class="video-card-body">
+                                <div class="no-data" style="padding: 20px;">
+                                    <p>No tracking data available</p>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div class="video-card" onclick="window.location.href='/dashboard/${video.filename}'">
+                        <div class="video-card-header">
+                            <div class="video-card-title">${video.original_name}</div>
+                            <div class="video-card-date">${formatDate(video.processed_date)}</div>
+                        </div>
+                        <div class="video-card-body">
+                            <div class="video-stat">
+                                <span class="stat-label">Duration</span>
+                                <span class="stat-value">${video.duration}</span>
+                            </div>
+                            <div class="video-stat">
+                                <span class="stat-label">Total Persons</span>
+                                <span class="stat-value">${video.total_persons}</span>
+                            </div>
+                            <div class="video-stat">
+                                <span class="stat-label">Zones Tracked</span>
+                                <div class="zone-badges">
+                                    ${video.zones.map(zone => `<span class="zone-badge">${zone}</span>`).join('')}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="video-card-footer">
+                            <a href="/dashboard/${video.filename}" class="btn btn-primary" onclick="event.stopPropagation();">View Dashboard</a>
+                            <a href="/download/${video.filename}" class="btn btn-success" onclick="event.stopPropagation();">Download</a>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Search functionality
+        document.getElementById('searchBox').addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            const filtered = allVideos.filter(video =>
+                video.original_name.toLowerCase().includes(searchTerm)
+            );
+            renderVideos(filtered);
+        });
+
+        // Load history on page load
+        loadHistory();
+    </script>
+</body>
+</html>

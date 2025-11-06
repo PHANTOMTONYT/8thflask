@@ -13,6 +13,8 @@ import shutil
 from ultralytics import YOLO
 import supervision as sv
 import json
+from datetime import timedelta, datetime
+import csv
 
 app = FastAPI(title="Person Counter - Zone & Line Detection")
 
@@ -30,6 +32,7 @@ UPLOAD_FOLDER = Path('uploads')
 OUTPUT_FOLDER = Path('outputs')
 STATIC_FOLDER = Path('static')
 TEMPLATES_FOLDER = Path('templates')
+DATA_FOLDER = Path('data')
 MAX_CONTENT_LENGTH = 500 * 1024 * 1024  # 500MB
 
 # Create necessary folders
@@ -37,6 +40,7 @@ UPLOAD_FOLDER.mkdir(exist_ok=True)
 OUTPUT_FOLDER.mkdir(exist_ok=True)
 STATIC_FOLDER.mkdir(exist_ok=True)
 TEMPLATES_FOLDER.mkdir(exist_ok=True)
+DATA_FOLDER.mkdir(exist_ok=True)
 
 ALLOWED_EXTENSIONS = {'mp4', 'avi', 'mov', 'mkv'}
 
@@ -46,6 +50,7 @@ CUSTOMER_ZONE_OVERLAP_THRESHOLD = 0.20  # 20% - You can change this value (0.0 t
 
 # Mount static files
 app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/outputs", StaticFiles(directory="outputs"), name="outputs")
 
 # Pydantic models
 class Point(BaseModel):
@@ -71,6 +76,82 @@ class ProcessRequest(BaseModel):
 
 def allowed_file(filename: str) -> bool:
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def format_timestamp(frame_number: int, fps: float) -> str:
+    """Convert frame number to MM:SS timestamp"""
+    total_seconds = frame_number / fps
+    minutes = int(total_seconds // 60)
+    seconds = int(total_seconds % 60)
+    return f"{minutes:02d}:{seconds:02d}"
+
+class PersonTracker:
+    """Track individual person data throughout the video"""
+    def __init__(self, person_id: int, first_seen_frame: int, fps: float):
+        self.id = person_id
+        self.first_seen_frame = first_seen_frame
+        self.last_seen_frame = first_seen_frame
+        self.fps = fps
+        self.zone_history = []  # List of (zone_name, entry_frame, exit_frame)
+        self.current_zones = set()  # Currently active zones
+        self.line_crossings = []  # List of (line_name, direction, frame)
+
+    def update_frame(self, frame_number: int):
+        """Update last seen frame"""
+        self.last_seen_frame = frame_number
+
+    def enter_zone(self, zone_name: str, frame_number: int):
+        """Record zone entry"""
+        if zone_name not in self.current_zones:
+            self.current_zones.add(zone_name)
+            self.zone_history.append({
+                'zone': zone_name,
+                'entry_frame': frame_number,
+                'entry_time': format_timestamp(frame_number, self.fps),
+                'exit_frame': None,
+                'exit_time': None,
+                'duration': None
+            })
+
+    def exit_zone(self, zone_name: str, frame_number: int):
+        """Record zone exit"""
+        if zone_name in self.current_zones:
+            self.current_zones.remove(zone_name)
+            # Find the last entry for this zone and update exit info
+            for i in range(len(self.zone_history) - 1, -1, -1):
+                if self.zone_history[i]['zone'] == zone_name and self.zone_history[i]['exit_frame'] is None:
+                    self.zone_history[i]['exit_frame'] = frame_number
+                    self.zone_history[i]['exit_time'] = format_timestamp(frame_number, self.fps)
+                    duration_sec = (frame_number - self.zone_history[i]['entry_frame']) / self.fps
+                    self.zone_history[i]['duration'] = f"{int(duration_sec // 60):02d}:{int(duration_sec % 60):02d}"
+                    break
+
+    def record_line_crossing(self, line_name: str, direction: str, frame_number: int):
+        """Record line crossing event"""
+        self.line_crossings.append({
+            'line': line_name,
+            'direction': direction,
+            'frame': frame_number,
+            'time': format_timestamp(frame_number, self.fps)
+        })
+
+    def finalize(self, final_frame: int):
+        """Close any open zone visits at the end of video"""
+        for zone_name in list(self.current_zones):
+            self.exit_zone(zone_name, final_frame)
+
+    def get_summary(self) -> Dict:
+        """Get complete summary of person's activity"""
+        total_time = (self.last_seen_frame - self.first_seen_frame) / self.fps
+        return {
+            'id': self.id,
+            'first_seen': format_timestamp(self.first_seen_frame, self.fps),
+            'last_seen': format_timestamp(self.last_seen_frame, self.fps),
+            'total_time': f"{int(total_time // 60):02d}:{int(total_time % 60):02d}",
+            'zone_visits': self.zone_history,
+            'line_crossings': self.line_crossings,
+            'total_zone_visits': len(self.zone_history),
+            'total_line_crossings': len(self.line_crossings)
+        }
 
 def point_in_polygon(point, polygon):
     """Check if a point is inside a polygon using ray casting algorithm"""
@@ -151,13 +232,13 @@ def calculate_bbox_zone_overlap(bbox, zone_polygon):
     return overlap_percentage
 
 def check_line_crossing(track_id, new_centroid, line_start, line_end, track_history, track_counted, line_counts, line_offset=15):
-    """Check if track crossed the counting line - ORIGINAL WORKING LOGIC"""
+    """Check if track crossed the counting line - Returns direction if crossed"""
     if track_counted.get(track_id, False):
-        return
+        return None
 
     if track_id not in track_history:
         track_history[track_id] = new_centroid
-        return
+        return None
 
     old_centroid = track_history[track_id]
     old_side = which_side_of_line(old_centroid, line_start, line_end)
@@ -171,10 +252,13 @@ def check_line_crossing(track_id, new_centroid, line_start, line_end, track_hist
                 line_counts['in'] += 1
                 track_counted[track_id] = True
                 print(f"✓ Person IN  [ID: {track_id}] - Total IN: {line_counts['in']}")
+                return 'in'
             elif old_side < 0 and new_side > 0:
                 line_counts['out'] += 1
                 track_counted[track_id] = True
                 print(f"✓ Person OUT [ID: {track_id}] - Total OUT: {line_counts['out']}")
+                return 'out'
+    return None
 
 def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_path: str) -> Dict:
     """Process video with zone detection and line counting using Supervision"""
@@ -224,6 +308,10 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
     frame_count = 0
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
+    # Person tracking system
+    person_trackers = {}  # Dict[int, PersonTracker]
+    previous_zone_assignments = {}  # Track which zones each ID was in last frame
+
     print(f"Processing video: {total_frames} frames with Supervision")
 
     while True:
@@ -272,6 +360,14 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
                     if detections.tracker_id is not None:
                         tracker_id = int(detections.tracker_id[i])
 
+                        # Initialize person tracker if first time seeing this ID
+                        if tracker_id not in person_trackers:
+                            person_trackers[tracker_id] = PersonTracker(tracker_id, frame_count, fps)
+                            previous_zone_assignments[tracker_id] = set()
+
+                        # Update last seen frame
+                        person_trackers[tracker_id].update_frame(frame_count)
+
                         if tracker_id not in track_history:
                             track_history[tracker_id] = []
                         track_history[tracker_id].append(centroid)
@@ -303,7 +399,8 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
 
                                 polygon_points = [[int(p.x * width), int(p.y * height)] for p in zone.points]
                                 if point_in_polygon(centroid, polygon_points):
-                                    zone_ids[zone_name].add(int(detections.tracker_id[idx]))
+                                    tracker_id = int(detections.tracker_id[idx])
+                                    zone_ids[zone_name].add(tracker_id)
                     else:
                         # Customer Zone: Use bounding box overlap percentage detection
                         if detections.tracker_id is not None:
@@ -318,7 +415,27 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
 
                                 # If overlap exceeds threshold, count the person in the zone
                                 if overlap_percentage >= CUSTOMER_ZONE_OVERLAP_THRESHOLD:
-                                    zone_ids[zone_name].add(int(detections.tracker_id[idx]))
+                                    tracker_id = int(detections.tracker_id[idx])
+                                    zone_ids[zone_name].add(tracker_id)
+
+                # Update person trackers with zone entry/exit
+                for zone_name, current_ids in zone_ids.items():
+                    for tracker_id in person_trackers.keys():
+                        was_in_zone = tracker_id in previous_zone_assignments.get(tracker_id, set())
+                        is_in_zone = tracker_id in current_ids
+
+                        if is_in_zone and not was_in_zone:
+                            # Person entered zone
+                            person_trackers[tracker_id].enter_zone(zone_name, frame_count)
+                        elif was_in_zone and not is_in_zone:
+                            # Person exited zone
+                            person_trackers[tracker_id].exit_zone(zone_name, frame_count)
+
+                    # Update previous zone assignments
+                    for tracker_id in current_ids:
+                        if tracker_id not in previous_zone_assignments:
+                            previous_zone_assignments[tracker_id] = set()
+                        previous_zone_assignments[tracker_id].add(zone_name)
 
                 # Process line crossings with ORIGINAL WORKING LOGIC
                 for i in range(len(detections)):
@@ -330,7 +447,7 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
                         centroid = (centroid_x, centroid_y)
 
                         for line_name, line_info in line_data.items():
-                            check_line_crossing(
+                            direction = check_line_crossing(
                                 tracker_id,
                                 centroid,
                                 line_info['start'],
@@ -339,6 +456,9 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
                                 line_info['track_counted'],
                                 line_info['counts']
                             )
+                            # Record line crossing in person tracker
+                            if direction and tracker_id in person_trackers:
+                                person_trackers[tracker_id].record_line_crossing(line_name, direction, frame_count)
 
         # Draw zones with custom ACTIVE/NOT ACTIVE status
         for zone in zones:
@@ -429,6 +549,10 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
     cap.release()
     out.release()
 
+    # Finalize all person trackers (close any open zone visits)
+    for tracker in person_trackers.values():
+        tracker.finalize(frame_count - 1)
+
     # Get line counts from ORIGINAL WORKING LOGIC
     final_line_counts = {}
     for line_name, line_info in line_data.items():
@@ -437,17 +561,78 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
             'out': int(line_info['counts']['out'])
         }
 
+    # Generate tracking data
+    tracking_data = {
+        'video_info': {
+            'total_frames': total_frames,
+            'fps': fps,
+            'duration': format_timestamp(total_frames, fps)
+        },
+        'persons': [tracker.get_summary() for tracker in sorted(person_trackers.values(), key=lambda x: x.id)],
+        'summary': {
+            'total_persons_detected': len(person_trackers),
+            'zone_stats': {name: len(ids) for name, ids in zone_ids.items()},
+            'line_stats': final_line_counts
+        }
+    }
+
+    # Save tracking data to JSON file
+    output_name = Path(output_path).stem
+    json_path = DATA_FOLDER / f'{output_name}_tracking.json'
+    with open(json_path, 'w') as f:
+        json.dump(tracking_data, f, indent=2)
+
+    # Save tracking data to CSV file
+    csv_path = DATA_FOLDER / f'{output_name}_tracking.csv'
+    with open(csv_path, 'w', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(['Person ID', 'First Seen', 'Last Seen', 'Total Time', 'Zone', 'Entry Time', 'Exit Time', 'Duration'])
+
+        for person in tracking_data['persons']:
+            if person['zone_visits']:
+                for visit in person['zone_visits']:
+                    writer.writerow([
+                        person['id'],
+                        person['first_seen'],
+                        person['last_seen'],
+                        person['total_time'],
+                        visit['zone'],
+                        visit['entry_time'],
+                        visit['exit_time'] or 'Still in zone',
+                        visit['duration'] or 'N/A'
+                    ])
+            else:
+                writer.writerow([
+                    person['id'],
+                    person['first_seen'],
+                    person['last_seen'],
+                    person['total_time'],
+                    'No zones',
+                    '-',
+                    '-',
+                    '-'
+                ])
+
     print("\n" + "=" * 70)
     print("VIDEO PROCESSING COMPLETE")
     print("=" * 70)
+    print(f"Total Persons Detected: {len(person_trackers)}")
     for line_name, counts in final_line_counts.items():
         print(f"{line_name}: IN={counts['in']} | OUT={counts['out']}")
+    print(f"\nTracking data saved:")
+    print(f"  JSON: {json_path}")
+    print(f"  CSV:  {csv_path}")
     print("=" * 70)
 
     return {
         'zones': {name: list(ids) for name, ids in zone_ids.items()},
         'lines': final_line_counts,
-        'total_frames': total_frames
+        'total_frames': total_frames,
+        'tracking_data': tracking_data,
+        'data_files': {
+            'json': str(json_path),
+            'csv': str(csv_path)
+        }
     }
 
 @app.get("/")
@@ -515,6 +700,92 @@ async def download(filename: str):
     if not filepath.exists():
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(filepath, media_type='video/mp4', filename=filename)
+
+@app.get("/history")
+async def history_page():
+    """Serve the history page"""
+    return FileResponse("templates/history.html")
+
+@app.get("/api/history")
+async def get_history():
+    """Get list of all processed videos with their tracking data"""
+    history = []
+
+    # Get all processed videos from outputs folder
+    for video_file in OUTPUT_FOLDER.glob('processed_*.mp4'):
+        video_name = video_file.name
+        base_name = video_name.replace('processed_', '').rsplit('.', 1)[0]
+
+        # Try to get tracking data
+        json_path = DATA_FOLDER / f'processed_{base_name}_tracking.json'
+
+        if json_path.exists():
+            with open(json_path, 'r') as f:
+                tracking_data = json.load(f)
+
+            history.append({
+                'filename': video_name,
+                'original_name': f'{base_name}.mp4',
+                'processed_date': video_file.stat().st_mtime,
+                'total_persons': tracking_data['summary']['total_persons_detected'],
+                'duration': tracking_data['video_info']['duration'],
+                'zones': list(tracking_data['summary']['zone_stats'].keys()),
+                'has_data': True
+            })
+        else:
+            history.append({
+                'filename': video_name,
+                'original_name': f'{base_name}.mp4',
+                'processed_date': video_file.stat().st_mtime,
+                'has_data': False
+            })
+
+    # Sort by date (newest first)
+    history.sort(key=lambda x: x['processed_date'], reverse=True)
+
+    return JSONResponse({'videos': history})
+
+@app.get("/dashboard/{filename}")
+async def dashboard(filename: str):
+    """Serve the dashboard page"""
+    return FileResponse("templates/dashboard.html")
+
+@app.get("/tracking-data/{filename}")
+async def get_tracking_data(filename: str):
+    """Get tracking data for a processed video"""
+    # Remove 'processed_' prefix and video extension to get the base name
+    base_name = filename.replace('processed_', '').rsplit('.', 1)[0]
+    json_path = DATA_FOLDER / f'processed_{base_name}_tracking.json'
+
+    if not json_path.exists():
+        raise HTTPException(status_code=404, detail="Tracking data not found")
+
+    with open(json_path, 'r') as f:
+        data = json.load(f)
+
+    return JSONResponse(data)
+
+@app.get("/download-csv/{filename}")
+async def download_csv(filename: str):
+    """Download tracking data as CSV"""
+    base_name = filename.replace('processed_', '').rsplit('.', 1)[0]
+    csv_path = DATA_FOLDER / f'processed_{base_name}_tracking.csv'
+
+    if not csv_path.exists():
+        raise HTTPException(status_code=404, detail="CSV file not found")
+
+    return FileResponse(csv_path, media_type='text/csv', filename=f'{base_name}_tracking.csv')
+
+@app.get("/download-json/{filename}")
+async def download_json(filename: str):
+    """Download tracking data as JSON"""
+    base_name = filename.replace('processed_', '').rsplit('.', 1)[0]
+    json_path = DATA_FOLDER / f'processed_{base_name}_tracking.json'
+
+    if not json_path.exists():
+        raise HTTPException(status_code=404, detail="JSON file not found")
+
+    return FileResponse(json_path, media_type='application/json', filename=f'{base_name}_tracking.json')
 
 if __name__ == '__main__':
     import uvicorn

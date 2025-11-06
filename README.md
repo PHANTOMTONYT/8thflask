@@ -1,16 +1,33 @@
-# Person Counter - Zone & Line Detection
+# Person Counter - Zone & Line Detection with Analytics Dashboard
 
-A FastAPI-based video analytics application using YOLO11 for person detection and tracking with zone detection and line counting capabilities.
+A FastAPI-based video analytics application using YOLO11 for person detection and tracking with comprehensive zone detection, line counting, and individual person tracking capabilities.
 
-## Features
+## 🌟 Features
 
+### Core Detection & Tracking
 - **Person Detection & Tracking**: Uses YOLO11n with ByteTrack for accurate person detection and tracking
-- **Zone Detection**: 
+- **Individual ID Tracking**: Tracks each person throughout the entire video with unique IDs
+- **Zone Detection**:
   - Customer Zones (full body detection)
   - Staff Zones (centroid-based detection)
 - **Line Counting**: Bidirectional people counting (IN/OUT)
-- **Real-time Processing**: Process videos with visual feedback
-- **Web Interface**: User-friendly interface for drawing zones and counting lines
+
+### 📊 Advanced Analytics
+- **Person Timeline Tracking**: Records entry/exit timestamps for every person
+- **Zone Activity Monitoring**: Tracks when each person enters/exits zones with duration
+- **Timestamp Format**: MM:SS format from video start (0:00) to end
+- **Data Export**: Download tracking data as JSON or CSV
+- **Interactive Dashboard**: Beautiful web-based analytics dashboard
+
+### 🖥️ User Interface
+- **Navigation System**: Clean navbar with Video Upload, History, and Dashboard
+- **Video Upload Page**: User-friendly interface for drawing zones and counting lines
+- **History Page**: View all processed videos with summary statistics
+- **Analytics Dashboard**:
+  - Processed video player
+  - Person-by-person timeline
+  - Zone activity charts
+  - Downloadable reports (Video, CSV, JSON)
 
 ## Project Structure
 
@@ -18,10 +35,13 @@ A FastAPI-based video analytics application using YOLO11 for person detection an
 8thproblem/
 ├── venv/                  # Virtual environment
 ├── uploads/               # Uploaded videos
-├── outputs/               # Processed videos
+├── outputs/               # Processed videos with annotations
+├── data/                  # Tracking data (JSON/CSV files)
 ├── static/                # Static files (preview images)
 ├── templates/             # HTML templates
-│   └── index.html
+│   ├── index.html        # Video upload page
+│   ├── history.html      # Video history page
+│   └── dashboard.html    # Analytics dashboard
 ├── app.py                 # FastAPI application
 ├── requirements.txt       # Python dependencies
 ├── start.bat             # Windows startup script
@@ -105,6 +125,7 @@ http://localhost:8001
 
 ## Usage
 
+### 1. Video Upload Page (/)
 1. **Upload Video**: Click "Choose Video File" and select an MP4, AVI, MOV, or MKV file
 2. **Draw Zones** (optional):
    - Select zone type (Staff/Customer)
@@ -116,8 +137,28 @@ http://localhost:8001
    - Enter line name
    - Click "Add Counting Line"
    - Click start point, then end point on the video
-4. **Process Video**: Click "Process Video" to start analysis
-5. **Download**: The processed video will download automatically
+4. **Process Video**: Click "🚀 Process Video" to start analysis
+5. **Automatic Redirect**: After processing, you'll be redirected to the dashboard
+
+### 2. History Page (/history)
+- View all processed videos
+- See summary statistics (duration, person count, zones)
+- Click on any video card to view its dashboard
+- Download videos directly from the history page
+- Search for specific videos
+
+### 3. Analytics Dashboard (/dashboard/{filename})
+- **Watch Processed Video**: Built-in video player
+- **View Statistics**: Total persons detected, video duration, zone activity
+- **Person Timeline**: Detailed timeline for each person showing:
+  - Entry/exit times (MM:SS format)
+  - Zone visits with duration
+  - Line crossing events
+- **Interactive Charts**: Zone activity visualization
+- **Download Options**:
+  - 💾 Save Video to PC
+  - 📊 Download CSV Report
+  - 📄 Download JSON Data
 
 ## Zone Types
 
@@ -143,11 +184,73 @@ http://localhost:8001
 
 ## API Endpoints
 
-- `GET /`: Main web interface
+### Pages
+- `GET /`: Video upload page
+- `GET /history`: Video history page
+- `GET /dashboard/{filename}`: Analytics dashboard
+
+### API Routes
 - `POST /upload`: Upload video file
 - `POST /process`: Process video with zones and lines
+- `GET /api/history`: Get list of all processed videos
+- `GET /tracking-data/{filename}`: Get tracking data for a video
 - `GET /download/{filename}`: Download processed video
+- `GET /download-csv/{filename}`: Download CSV report
+- `GET /download-json/{filename}`: Download JSON data
 - `GET /static/{filename}`: Access static files
+
+## Data Output
+
+### JSON Format
+Each processed video generates a JSON file with:
+```json
+{
+  "video_info": {
+    "total_frames": 1500,
+    "fps": 30,
+    "duration": "00:50"
+  },
+  "persons": [
+    {
+      "id": 1,
+      "first_seen": "00:05",
+      "last_seen": "00:45",
+      "total_time": "00:40",
+      "zone_visits": [
+        {
+          "zone": "Customer Zone 1",
+          "entry_time": "00:05",
+          "exit_time": "00:15",
+          "duration": "00:10"
+        }
+      ],
+      "line_crossings": [
+        {
+          "line": "Entrance",
+          "direction": "in",
+          "time": "00:05"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total_persons_detected": 5,
+    "zone_stats": {...},
+    "line_stats": {...}
+  }
+}
+```
+
+### CSV Format
+Spreadsheet-friendly format with columns:
+- Person ID
+- First Seen
+- Last Seen
+- Total Time
+- Zone
+- Entry Time
+- Exit Time
+- Duration
 
 ## Technical Details
 
