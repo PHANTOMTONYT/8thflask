@@ -207,42 +207,56 @@
         }
 
         .person-cards {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-            gap: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
         }
 
         .person-card {
             background: white;
-            border-radius: 10px;
-            padding: 20px;
-            box-shadow: 0 3px 10px rgba(0,0,0,0.1);
-            transition: transform 0.3s, box-shadow 0.3s;
+            border-radius: 8px;
+            padding: 15px 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            border-left: 4px solid #667eea;
+            transition: all 0.2s;
         }
 
         .person-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 5px 20px rgba(0,0,0,0.15);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            border-left-width: 6px;
         }
 
         .person-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 15px;
-            padding-bottom: 15px;
-            border-bottom: 2px solid #f0f0f0;
+            margin-bottom: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #e0e0e0;
         }
 
         .person-id {
-            font-size: 1.5em;
+            font-size: 1.2em;
             font-weight: bold;
             color: #667eea;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .person-sno {
+            background: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: 600;
         }
 
         .person-time {
-            font-size: 0.9em;
+            font-size: 0.85em;
             color: #666;
+            text-align: right;
         }
 
         .timeline-item {
@@ -437,7 +451,10 @@
                 <div class="section">
                     <h2>📹 Processed Video</h2>
                     <div class="video-container">
-                        <video id="processedVideo" controls></video>
+                        <video id="processedVideo" controls preload="metadata">
+                            Your browser does not support the video tag.
+                        </video>
+                        <div id="videoError" style="display: none; color: red; padding: 20px; text-align: center;"></div>
                     </div>
                 </div>
 
@@ -455,7 +472,8 @@
                     <table id="personTable">
                         <thead>
                             <tr>
-                                <th>ID</th>
+                                <th>S.No</th>
+                                <th>Person ID</th>
                                 <th>First Seen</th>
                                 <th>Last Seen</th>
                                 <th>Total Time</th>
@@ -467,9 +485,9 @@
                     </table>
                 </div>
 
-                <!-- Detailed Person Cards -->
+                <!-- Detailed Person Timeline Log -->
                 <div class="section">
-                    <h2>👤 Detailed Person Timeline</h2>
+                    <h2>📝 Person Tracking Log - Chronological Timeline</h2>
                     <div class="person-cards" id="personCards"></div>
                 </div>
             </div>
@@ -481,14 +499,14 @@
         let trackingData = null;
         let filename = null;
 
-        // Get filename from URL
+        // Get filename from URL and decode it (it comes URL-encoded from the URL path)
         const urlParts = window.location.pathname.split('/');
-        filename = urlParts[urlParts.length - 1];
+        filename = decodeURIComponent(urlParts[urlParts.length - 1]);
 
         // Load tracking data
         async function loadData() {
             try {
-                const response = await fetch(`/tracking-data/${filename}`);
+                const response = await fetch(`/tracking-data/${encodeURIComponent(filename)}`);
                 if (!response.ok) {
                     throw new Error('Failed to load tracking data');
                 }
@@ -503,28 +521,64 @@
             }
         }
 
-        function renderDashboard() {
+        async function renderDashboard() {
             document.getElementById('loading').style.display = 'none';
             document.getElementById('content').style.display = 'block';
 
-            // Set video source - use outputs path for streaming
-            document.getElementById('processedVideo').src = `/outputs/${filename}`;
+            // Get the video URL from the backend (it will copy to static folder with simple name)
+            const videoElement = document.getElementById('processedVideo');
+
+            try {
+                console.log('Fetching video URL for:', filename);
+                const response = await fetch(`/get-video-url/${encodeURIComponent(filename)}`);
+                const data = await response.json();
+                const videoUrl = data.video_url;
+
+                console.log('Setting video source:', videoUrl);
+
+                videoElement.src = videoUrl;
+
+                // Add error handling for video
+                videoElement.onerror = function(e) {
+                    console.error('Video loading error:', e);
+                    console.error('Video URL that failed:', videoUrl);
+                    document.getElementById('videoError').style.display = 'block';
+                    document.getElementById('videoError').innerHTML = `
+                        <strong>Video Loading Error</strong><br>
+                        Could not load video from: ${videoUrl}<br>
+                        <small>Try downloading the video using the button below instead.</small>
+                    `;
+                };
+
+                videoElement.onloadedmetadata = function() {
+                    console.log('Video loaded successfully');
+                    document.getElementById('videoError').style.display = 'none';
+                };
+            } catch (error) {
+                console.error('Error fetching video URL:', error);
+                document.getElementById('videoError').style.display = 'block';
+                document.getElementById('videoError').innerHTML = `
+                    <strong>Error</strong><br>
+                    Could not prepare video for playback.<br>
+                    <small>Try downloading the video using the button below instead.</small>
+                `;
+            }
 
             // Setup download buttons
             document.getElementById('downloadVideo').onclick = () => {
                 // Create a temporary link to download the video
                 const link = document.createElement('a');
-                link.href = `/download/${filename}`;
+                link.href = `/download/${encodeURIComponent(filename)}`;
                 link.download = filename;
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
             };
             document.getElementById('downloadCSV').onclick = () => {
-                window.location.href = `/download-csv/${filename}`;
+                window.location.href = `/download-csv/${encodeURIComponent(filename)}`;
             };
             document.getElementById('downloadJSON').onclick = () => {
-                window.location.href = `/download-json/${filename}`;
+                window.location.href = `/download-json/${encodeURIComponent(filename)}`;
             };
 
             renderStats();
@@ -582,9 +636,10 @@
             const tbody = document.getElementById('personTableBody');
             let html = '';
 
-            trackingData.persons.forEach(person => {
+            trackingData.persons.forEach((person, index) => {
                 html += `
                     <tr>
+                        <td><strong>${index + 1}</strong></td>
                         <td><strong>#${person.id}</strong></td>
                         <td>${person.first_seen}</td>
                         <td>${person.last_seen}</td>
@@ -595,21 +650,24 @@
                 `;
             });
 
-            tbody.innerHTML = html || '<tr><td colspan="6" class="no-data">No person data available</td></tr>';
+            tbody.innerHTML = html || '<tr><td colspan="7" class="no-data">No person data available</td></tr>';
         }
 
         function renderPersonCards() {
             const container = document.getElementById('personCards');
             let html = '';
 
-            trackingData.persons.forEach(person => {
+            trackingData.persons.forEach((person, index) => {
                 html += `
                     <div class="person-card">
                         <div class="person-header">
-                            <div class="person-id">Person #${person.id}</div>
+                            <div class="person-id">
+                                <span class="person-sno">S.No ${index + 1}</span>
+                                <span>Person #${person.id}</span>
+                            </div>
                             <div class="person-time">
-                                ${person.first_seen} - ${person.last_seen}<br>
-                                <strong>${person.total_time}</strong>
+                                ${person.first_seen} → ${person.last_seen}<br>
+                                <strong>Duration: ${person.total_time}</strong>
                             </div>
                         </div>
 

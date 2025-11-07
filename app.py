@@ -48,9 +48,8 @@ ALLOWED_EXTENSIONS = {'mp4', 'avi', 'mov', 'mkv'}
 # Percentage of bounding box that must overlap with zone to count as detection
 CUSTOMER_ZONE_OVERLAP_THRESHOLD = 0.20  # 20% - You can change this value (0.0 to 1.0)
 
-# Mount static files
+# Mount static files - mounted here before routes
 app.mount("/static", StaticFiles(directory="static"), name="static")
-app.mount("/outputs", StaticFiles(directory="outputs"), name="outputs")
 
 # Pydantic models
 class Point(BaseModel):
@@ -312,6 +311,10 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
     person_trackers = {}  # Dict[int, PersonTracker]
     previous_zone_assignments = {}  # Track which zones each ID was in last frame
 
+    # ID mapping system: ByteTrack ID -> Sequential ID
+    id_mapping = {}  # Maps ByteTrack's random IDs to sequential IDs (1, 2, 3...)
+    next_sequential_id = 1  # Counter for assigning sequential IDs
+
     print(f"Processing video: {total_frames} frames with Supervision")
 
     while True:
@@ -330,7 +333,7 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
             iou=0.5,
             classes=[0],
             verbose=False,
-            tracker="bytetrack.yaml"
+            tracker="botsort.yaml"  # Changed from bytetrack to botsort for better ID persistence
         )
 
         if results and len(results) > 0:
@@ -339,9 +342,15 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
             if len(detections) > 0:
                 labels = []
                 for i in range(len(detections)):
-                    tracker_id = detections.tracker_id[i] if detections.tracker_id is not None else None
-                    conf = detections.confidence[i]
-                    label = f"ID:{tracker_id} {conf:.2f}" if tracker_id else f"Person {conf:.2f}"
+                    if detections.tracker_id is not None:
+                        bytetrack_id = int(detections.tracker_id[i])
+                        # Use sequential ID if mapped, otherwise use ByteTrack ID temporarily
+                        sequential_id = id_mapping.get(bytetrack_id, bytetrack_id)
+                        conf = detections.confidence[i]
+                        label = f"ID:{sequential_id} {conf:.2f}"
+                    else:
+                        conf = detections.confidence[i]
+                        label = f"Person {conf:.2f}"
                     labels.append(label)
 
                 frame = box_annotator.annotate(scene=frame, detections=detections)
@@ -358,9 +367,18 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
                     cv2.circle(frame, centroid, 8, (255, 255, 255), 2)
 
                     if detections.tracker_id is not None:
-                        tracker_id = int(detections.tracker_id[i])
+                        bytetrack_id = int(detections.tracker_id[i])
 
-                        # Initialize person tracker if first time seeing this ID
+                        # Map ByteTrack ID to sequential ID
+                        if bytetrack_id not in id_mapping:
+                            id_mapping[bytetrack_id] = next_sequential_id
+                            print(f"New person detected: ByteTrack ID {bytetrack_id} -> Sequential ID {next_sequential_id}")
+                            next_sequential_id += 1
+
+                        # Use sequential ID for all tracking
+                        tracker_id = id_mapping[bytetrack_id]
+
+                        # Initialize person tracker if first time seeing this sequential ID
                         if tracker_id not in person_trackers:
                             person_trackers[tracker_id] = PersonTracker(tracker_id, frame_count, fps)
                             previous_zone_assignments[tracker_id] = set()
@@ -562,15 +580,26 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
         }
 
     # Generate tracking data
+    # Sort persons by first_seen_frame (chronological order of first appearance)
+    sorted_persons = sorted(person_trackers.values(), key=lambda x: x.first_seen_frame)
+
+    # Filter out persons with no zone visits (only include persons who entered at least one zone)
+    filtered_persons = [tracker for tracker in sorted_persons if len(tracker.zone_history) > 0]
+
+    print(f"Total persons detected: {len(person_trackers)}")
+    print(f"Persons with zone activity: {len(filtered_persons)}")
+    print(f"Filtered out {len(person_trackers) - len(filtered_persons)} persons with no zone visits")
+
     tracking_data = {
         'video_info': {
             'total_frames': total_frames,
             'fps': fps,
             'duration': format_timestamp(total_frames, fps)
         },
-        'persons': [tracker.get_summary() for tracker in sorted(person_trackers.values(), key=lambda x: x.id)],
+        'persons': [tracker.get_summary() for tracker in filtered_persons],
         'summary': {
-            'total_persons_detected': len(person_trackers),
+            'total_persons_detected': len(filtered_persons),  # Count only persons with zone activity
+            'total_persons_seen': len(person_trackers),  # Total detected (including filtered)
             'zone_stats': {name: len(ids) for name, ids in zone_ids.items()},
             'line_stats': final_line_counts
         }
@@ -694,12 +723,50 @@ async def process(request: ProcessRequest):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.get("/download/{filename}")
+@app.get("/download/{filename:path}")
 async def download(filename: str):
     filepath = OUTPUT_FOLDER / filename
     if not filepath.exists():
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(filepath, media_type='video/mp4', filename=filename)
+
+@app.get("/get-video-url/{filename:path}")
+async def get_video_url(filename: str):
+    """Copy video to static folder and return a simple filename for streaming"""
+    print(f"[DEBUG] get_video_url called with filename: {filename}")
+    source_path = OUTPUT_FOLDER / filename
+
+    print(f"[DEBUG] Looking for source file: {source_path}")
+    print(f"[DEBUG] Source file exists: {source_path.exists()}")
+
+    if not source_path.exists():
+        print(f"[ERROR] Video file not found at: {source_path}")
+        raise HTTPException(status_code=404, detail=f"Video file not found: {filename}")
+
+    # Create a simple filename without spaces or special characters
+    # Use the hash of the original filename to create a unique simple name
+    import hashlib
+    file_hash = hashlib.md5(filename.encode()).hexdigest()[:8]
+    simple_filename = f"video_{file_hash}.mp4"
+
+    # Copy to static folder
+    dest_path = STATIC_FOLDER / simple_filename
+
+    print(f"[DEBUG] Destination path: {dest_path}")
+
+    # Only copy if it doesn't already exist
+    if not dest_path.exists():
+        import shutil
+        shutil.copy2(source_path, dest_path)
+        print(f"[SUCCESS] Copied video: {filename} -> {simple_filename}")
+    else:
+        print(f"[INFO] Video already exists in static: {simple_filename}")
+
+    video_url = f"/static/{simple_filename}"
+    print(f"[DEBUG] Returning video URL: {video_url}")
+
+    # Return the simple filename that can be accessed via /static/
+    return JSONResponse({"video_url": video_url})
 
 @app.get("/history")
 async def history_page():
@@ -745,12 +812,12 @@ async def get_history():
 
     return JSONResponse({'videos': history})
 
-@app.get("/dashboard/{filename}")
+@app.get("/dashboard/{filename:path}")
 async def dashboard(filename: str):
     """Serve the dashboard page"""
     return FileResponse("templates/dashboard.html")
 
-@app.get("/tracking-data/{filename}")
+@app.get("/tracking-data/{filename:path}")
 async def get_tracking_data(filename: str):
     """Get tracking data for a processed video"""
     # Remove 'processed_' prefix and video extension to get the base name
@@ -765,7 +832,7 @@ async def get_tracking_data(filename: str):
 
     return JSONResponse(data)
 
-@app.get("/download-csv/{filename}")
+@app.get("/download-csv/{filename:path}")
 async def download_csv(filename: str):
     """Download tracking data as CSV"""
     base_name = filename.replace('processed_', '').rsplit('.', 1)[0]
@@ -776,7 +843,7 @@ async def download_csv(filename: str):
 
     return FileResponse(csv_path, media_type='text/csv', filename=f'{base_name}_tracking.csv')
 
-@app.get("/download-json/{filename}")
+@app.get("/download-json/{filename:path}")
 async def download_json(filename: str):
     """Download tracking data as JSON"""
     base_name = filename.replace('processed_', '').rsplit('.', 1)[0]

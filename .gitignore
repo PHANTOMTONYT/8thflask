@@ -23,6 +23,7 @@ instance/
 outputs/
 uploads/
 data/
+static/*.mp4
 *.pt
 
 # IDE
