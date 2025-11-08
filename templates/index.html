@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Person Counter - Zone & Line Detection</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * {
             margin: 0;
@@ -12,177 +13,200 @@
         }
 
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #f5f7fa;
+            color: #1a1a1a;
+            line-height: 1.6;
             min-height: 100vh;
-            padding: 0;
         }
 
         /* Navigation Bar */
         .navbar {
-            background: rgba(255, 255, 255, 0.95);
-            backdrop-filter: blur(10px);
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            padding: 0;
+            background: #fff;
+            border-bottom: 1px solid #e5e7eb;
             position: sticky;
             top: 0;
             z-index: 1000;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
         }
 
         .navbar-content {
             max-width: 1400px;
             margin: 0 auto;
+            padding: 0 24px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 15px 30px;
+            height: 64px;
         }
 
         .navbar-brand {
-            font-size: 1.5em;
-            font-weight: bold;
-            color: #667eea;
+            font-size: 20px;
+            font-weight: 700;
+            color: #2563eb;
             text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
 
         .navbar-menu {
             display: flex;
-            gap: 10px;
+            gap: 8px;
             list-style: none;
         }
 
-        .navbar-item {
-            position: relative;
-        }
-
         .navbar-link {
+            padding: 8px 16px;
+            border-radius: 6px;
             text-decoration: none;
-            color: #333;
-            padding: 10px 20px;
-            border-radius: 8px;
-            font-weight: 600;
-            transition: all 0.3s;
-            display: block;
+            color: #4b5563;
+            font-weight: 500;
+            font-size: 14px;
+            transition: all 0.2s;
         }
 
         .navbar-link:hover {
-            background: #f0f0ff;
-            color: #667eea;
+            background: #f3f4f6;
+            color: #2563eb;
         }
 
         .navbar-link.active {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: #2563eb;
             color: white;
         }
 
+        /* Main Wrapper */
         .main-wrapper {
-            padding: 20px;
-        }
-
-        .container {
             max-width: 1400px;
             margin: 0 auto;
+            padding: 32px 24px;
+        }
+
+        /* Page Header */
+        .page-header {
+            margin-bottom: 32px;
+        }
+
+        .page-header h1 {
+            font-size: 32px;
+            font-weight: 700;
+            color: #111827;
+            margin-bottom: 8px;
+        }
+
+        .page-header p {
+            color: #6b7280;
+            font-size: 16px;
+        }
+
+        /* Main Content Grid */
+        .main-content {
+            display: grid;
+            grid-template-columns: 360px 1fr;
+            gap: 24px;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Cards */
+        .card {
             background: white;
-            border-radius: 15px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            border-radius: 12px;
+            border: 1px solid #e5e7eb;
             overflow: hidden;
         }
 
-        header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 30px;
-            text-align: center;
+        .card-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid #e5e7eb;
         }
 
-        h1 {
-            font-size: 2.5em;
-            margin-bottom: 10px;
+        .card-header h3 {
+            font-size: 16px;
+            font-weight: 600;
+            color: #111827;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
 
-        .subtitle {
-            opacity: 0.9;
-            font-size: 1.1em;
+        .card-body {
+            padding: 24px;
         }
 
-        .main-content {
-            display: grid;
-            grid-template-columns: 300px 1fr;
-            gap: 20px;
-            padding: 20px;
-        }
-
-        .sidebar {
-            background: #f8f9fa;
-            padding: 20px;
-            border-radius: 10px;
-        }
-
-        .canvas-area {
-            background: #f8f9fa;
-            padding: 20px;
-            border-radius: 10px;
-        }
-
-        .section {
-            margin-bottom: 25px;
-        }
-
-        .section h3 {
-            margin-bottom: 15px;
-            color: #667eea;
-            font-size: 1.2em;
-        }
-
+        /* Buttons */
         .btn {
             width: 100%;
-            padding: 12px;
-            margin: 8px 0;
+            padding: 12px 20px;
             border: none;
             border-radius: 8px;
             cursor: pointer;
             font-size: 14px;
             font-weight: 600;
-            transition: all 0.3s;
+            transition: all 0.2s;
+            font-family: 'Inter', sans-serif;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
 
         .btn-primary {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: #2563eb;
             color: white;
+            margin: 8px 0;
         }
 
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        .btn-primary:hover:not(:disabled) {
+            background: #1d4ed8;
+            box-shadow: 0 4px 6px rgba(37, 99, 235, 0.2);
         }
 
         .btn-success {
-            background: #28a745;
+            background: #10b981;
             color: white;
+            margin: 8px 0;
         }
 
-        .btn-success:hover {
-            background: #218838;
+        .btn-success:hover:not(:disabled) {
+            background: #059669;
+            box-shadow: 0 4px 6px rgba(16, 185, 129, 0.2);
         }
 
         .btn-danger {
-            background: #dc3545;
+            background: #ef4444;
             color: white;
         }
 
         .btn-danger:hover {
-            background: #c82333;
+            background: #dc2626;
         }
 
         .btn-secondary {
-            background: #6c757d;
-            color: white;
+            background: white;
+            color: #374151;
+            border: 1px solid #e5e7eb;
+            margin: 8px 0;
         }
 
         .btn-secondary:hover {
-            background: #5a6268;
+            background: #f9fafb;
+            border-color: #d1d5db;
         }
 
+        /* File Upload */
         input[type="file"] {
             display: none;
         }
@@ -190,66 +214,200 @@
         .file-upload-label {
             display: block;
             width: 100%;
-            padding: 12px;
-            margin: 8px 0;
-            border: 2px dashed #667eea;
+            padding: 16px;
+            border: 2px dashed #2563eb;
             border-radius: 8px;
             cursor: pointer;
             text-align: center;
-            color: #667eea;
+            color: #2563eb;
             font-weight: 600;
-            transition: all 0.3s;
+            transition: all 0.2s;
+            background: #f0f7ff;
         }
 
         .file-upload-label:hover {
-            background: #f0f0ff;
-            border-color: #764ba2;
+            background: #dbeafe;
+            border-color: #1d4ed8;
         }
 
-        #canvas {
-            border: 2px solid #667eea;
-            border-radius: 10px;
-            cursor: crosshair;
-            max-width: 100%;
-            display: block;
-            margin: 0 auto;
+        /* Upload Progress */
+        .upload-progress {
+            display: none;
+            margin: 15px 0;
         }
 
+        .progress-bar-container {
+            width: 100%;
+            height: 28px;
+            background: #e5e7eb;
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+            margin: 10px 0;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: #2563eb;
+            width: 0%;
+            transition: width 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 12px;
+        }
+
+        .upload-status {
+            text-align: center;
+            color: #2563eb;
+            font-weight: 600;
+            margin: 8px 0;
+            font-size: 14px;
+        }
+
+        /* Info Box */
         .info-box {
-            background: #e7f3ff;
-            padding: 15px;
+            background: #f0f7ff;
+            padding: 16px;
             border-radius: 8px;
             margin: 10px 0;
-            border-left: 4px solid #667eea;
+            border-left: 3px solid #2563eb;
+            display: none;
         }
 
         .info-box h4 {
-            color: #667eea;
+            color: #1e40af;
             margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: 600;
         }
 
         .info-box p {
-            color: #333;
-            font-size: 14px;
+            color: #1e40af;
+            font-size: 13px;
             line-height: 1.6;
         }
 
-        .zone-list, .line-list {
-            max-height: 200px;
-            overflow-y: auto;
+        /* Info Tooltip */
+        .info-icon {
+            display: inline-block;
+            width: 18px;
+            height: 18px;
+            background: #2563eb;
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 18px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: help;
+            margin-left: 8px;
+            position: relative;
+        }
+
+        .info-icon:hover::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            left: 25px;
+            top: -8px;
+            background: #1f2937;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 400;
+            white-space: nowrap;
+            z-index: 1000;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .info-icon:hover::before {
+            content: '';
+            position: absolute;
+            left: 20px;
+            top: 6px;
+            width: 0;
+            height: 0;
+            border-top: 5px solid transparent;
+            border-bottom: 5px solid transparent;
+            border-right: 5px solid #1f2937;
+            z-index: 1001;
+        }
+
+        .card-header-with-info {
+            display: flex;
+            align-items: center;
+        }
+
+        /* Form Elements */
+        input[type="text"], select {
+            width: 100%;
+            padding: 10px 12px;
+            margin: 8px 0;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: 'Inter', sans-serif;
+            transition: all 0.2s;
+        }
+
+        input[type="text"]:focus, select:focus {
+            outline: none;
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        label {
+            display: block;
+            margin: 12px 0 6px 0;
+            font-weight: 600;
+            color: #374151;
+            font-size: 14px;
+        }
+
+        /* Canvas Area */
+        .canvas-area {
             background: white;
-            padding: 10px;
+            padding: 24px;
+            border-radius: 12px;
+            border: 1px solid #e5e7eb;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 600px;
+        }
+
+        #canvas {
+            border: 2px solid #e5e7eb;
             border-radius: 8px;
+            cursor: crosshair;
+            max-width: 100%;
+            display: block;
+        }
+
+        /* Zone & Line Lists */
+        .zone-list, .line-list {
+            max-height: 250px;
+            overflow-y: auto;
+            margin-top: 12px;
         }
 
         .zone-item, .line-item {
-            padding: 10px;
-            margin: 5px 0;
-            background: #f0f0f0;
-            border-radius: 5px;
+            padding: 12px;
+            margin: 8px 0;
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            transition: all 0.2s;
+        }
+
+        .zone-item:hover, .line-item:hover {
+            background: #f3f4f6;
         }
 
         .color-preview {
@@ -257,37 +415,46 @@
             height: 20px;
             border-radius: 50%;
             display: inline-block;
-            margin-right: 8px;
+            margin-right: 10px;
+            border: 2px solid white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
         }
 
         .delete-btn {
-            background: #dc3545;
+            background: #ef4444;
             color: white;
             border: none;
-            padding: 5px 10px;
-            border-radius: 5px;
+            padding: 6px 12px;
+            border-radius: 6px;
             cursor: pointer;
             font-size: 12px;
+            font-weight: 600;
+            transition: all 0.2s;
         }
 
         .delete-btn:hover {
-            background: #c82333;
+            background: #dc2626;
+            box-shadow: 0 2px 4px rgba(239, 68, 68, 0.2);
         }
 
+        /* Loading */
         .loading {
             display: none;
             text-align: center;
-            padding: 20px;
+            padding: 24px;
+            background: #f0f7ff;
+            border-radius: 8px;
+            border: 1px solid #dbeafe;
         }
 
         .spinner {
-            border: 4px solid #f3f3f3;
-            border-top: 4px solid #667eea;
+            border: 3px solid #e5e7eb;
+            border-top: 3px solid #2563eb;
             border-radius: 50%;
             width: 50px;
             height: 50px;
             animation: spin 1s linear infinite;
-            margin: 20px auto;
+            margin: 0 auto 16px;
         }
 
         @keyframes spin {
@@ -295,54 +462,84 @@
             100% { transform: rotate(360deg); }
         }
 
+        .loading p {
+            color: #1e40af;
+            font-weight: 600;
+            margin: 8px 0;
+        }
+
+        .loading .note {
+            color: #6b7280;
+            font-size: 12px;
+            font-weight: 400;
+            margin-top: 12px;
+        }
+
+        /* Status Messages */
         .status {
-            padding: 10px;
-            margin: 10px 0;
-            border-radius: 5px;
+            padding: 12px 16px;
+            margin: 12px 0;
+            border-radius: 8px;
             display: none;
+            font-size: 14px;
+            font-weight: 500;
         }
 
         .status.success {
-            background: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
+            background: #d1fae5;
+            color: #065f46;
+            border: 1px solid #a7f3d0;
         }
 
         .status.error {
-            background: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
         }
 
-        .instructions {
-            background: #fff3cd;
-            padding: 15px;
-            border-radius: 8px;
-            margin: 10px 0;
-            border-left: 4px solid #ffc107;
+        /* Responsive Design */
+        @media (max-width: 1024px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                order: 2;
+            }
+
+            .canvas-area {
+                order: 1;
+            }
         }
 
-        .instructions h4 {
-            color: #856404;
-            margin-bottom: 8px;
+        @media (max-width: 768px) {
+            .navbar-content {
+                flex-direction: column;
+                height: auto;
+                padding: 16px 24px;
+                gap: 16px;
+            }
+
+            .main-wrapper {
+                padding: 20px 16px;
+            }
+
+            .page-header h1 {
+                font-size: 24px;
+            }
+
+            .card-body {
+                padding: 16px;
+            }
         }
 
-        .instructions ul {
-            margin-left: 20px;
-            color: #856404;
+        /* Utility Classes */
+        .hidden {
+            display: none !important;
         }
 
-        .instructions li {
-            margin: 5px 0;
-        }
-
-        input[type="text"] {
-            width: 100%;
-            padding: 8px;
-            margin: 5px 0;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            font-size: 14px;
+        .text-muted {
+            color: #6b7280;
         }
     </style>
 </head>
@@ -350,12 +547,14 @@
     <!-- Navigation Bar -->
     <nav class="navbar">
         <div class="navbar-content">
-            <a href="/" class="navbar-brand">🎥 Person Tracker</a>
+            <a href="/" class="navbar-brand">
+                <span> Person Tracker
+            </a>
             <ul class="navbar-menu">
-                <li class="navbar-item">
+                <li>
                     <a href="/" class="navbar-link active">📤 Video Upload</a>
                 </li>
-                <li class="navbar-item">
+                <li>
                     <a href="/history" class="navbar-link">📊 History</a>
                 </li>
             </ul>
@@ -363,80 +562,100 @@
     </nav>
 
     <div class="main-wrapper">
-        <div class="container">
-            <header>
-                <h1>🎥 Person Counter</h1>
-                <p class="subtitle">Zone Detection & Line Counting with YOLO</p>
-            </header>
+        <!-- Page Header -->
+        <div class="page-header">
+            <h1>Person Counter</h1>
+            <p>Zone Detection & Line Counting with YOLO</p>
+        </div>
 
         <div class="main-content">
+            <!-- Sidebar -->
             <div class="sidebar">
-                <div class="section">
-                    <h3>📤 Upload Video</h3>
-                    <label for="videoFile" class="file-upload-label">
-                        Choose Video File
-                    </label>
-                    <input type="file" id="videoFile" accept="video/*">
-                    <div id="videoInfo" class="info-box" style="display:none;">
-                        <h4>Video Info</h4>
-                        <p id="videoDetails"></p>
+                <!-- Upload Video Card -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3>📤 Upload Video</h3>
+                    </div>
+                    <div class="card-body">
+                        <label for="videoFile" class="file-upload-label">
+                            Choose Video File
+                        </label>
+                        <input type="file" id="videoFile" accept="video/*">
+
+                        <!-- Upload Progress -->
+                        <div class="upload-progress" id="uploadProgress">
+                            <div class="upload-status" id="uploadStatus">Uploading...</div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar" id="progressBar">0%</div>
+                            </div>
+                        </div>
+
+                        <div id="videoInfo" class="info-box">
+                            <h4>Video Info</h4>
+                            <p id="videoDetails"></p>
+                        </div>
                     </div>
                 </div>
 
-                <div class="section">
-                    <h3>🔷 Zones</h3>
-                    <div class="instructions">
-                        <h4>How to draw:</h4>
-                        <ul>
-                            <li>Select zone type (Staff/Customer)</li>
-                            <li>Click "Start Drawing Zone"</li>
-                            <li>Click on video to add points (min 3)</li>
-                            <li>Click "Finish Polygon" or right-click</li>
-                        </ul>
+                <!-- Zones Card -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-header-with-info">
+                            <h3>🔷 Zones</h3>
+                            <span class="info-icon" data-tooltip="Click video to add points (min 3) • Right-click to finish">i</span>
+                        </div>
                     </div>
-                    <label for="zoneType" style="display: block; margin: 10px 0 5px 0; font-weight: 600; color: #667eea;">Zone Type:</label>
-                    <select id="zoneType" style="width: 100%; padding: 8px; margin: 5px 0; border: 1px solid #ddd; border-radius: 5px; font-size: 14px;">
-                        <option value="staff">Staff Zone</option>
-                        <option value="customer">Customer Zone</option>
-                    </select>
-                    <input type="text" id="zoneName" placeholder="Zone name (e.g., Staff Zone)">
-                    <button class="btn btn-primary" id="addZone">Start Drawing Zone</button>
-                    <button class="btn btn-success" id="finishZone" style="display:none;">Finish Polygon</button>
-                    <div class="zone-list" id="zoneList"></div>
-                </div>
-
-                <div class="section">
-                    <h3>📏 Counting Lines</h3>
-                    <div class="instructions">
-                        <h4>How to draw:</h4>
-                        <ul>
-                            <li>Click "Add Line"</li>
-                            <li>Click start point</li>
-                            <li>Click end point</li>
-                        </ul>
+                    <div class="card-body">
+                        <label for="zoneType">Zone Type:</label>
+                        <select id="zoneType">
+                            <option value="staff">Staff Zone</option>
+                            <option value="customer">Customer Zone</option>
+                        </select>
+                        <input type="text" id="zoneName" placeholder="Zone name (e.g., Staff Zone)">
+                        <button class="btn btn-primary" id="addZone">Start Drawing Zone</button>
+                        <button class="btn btn-success" id="finishZone" style="display:none;">Finish Polygon</button>
+                        <div class="zone-list" id="zoneList"></div>
                     </div>
-                    <input type="text" id="lineName" placeholder="Line name">
-                    <button class="btn btn-primary" id="addLine">Add Counting Line</button>
-                    <div class="line-list" id="lineList"></div>
                 </div>
 
-                <div class="section">
-                    <button class="btn btn-success" id="processBtn" disabled>🚀 Process Video</button>
-                    <button class="btn btn-secondary" id="clearAll">🗑️ Clear All</button>
+                <!-- Counting Lines Card -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-header-with-info">
+                            <h3>📏 Counting Lines</h3>
+                            <span class="info-icon" data-tooltip="Click 'Add Line' • Click start point • Click end point">i</span>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <input type="text" id="lineName" placeholder="Line name">
+                        <button class="btn btn-primary" id="addLine">Add Counting Line</button>
+                        <div class="line-list" id="lineList"></div>
+                    </div>
                 </div>
 
-                <div class="loading" id="loading">
-                    <div class="spinner"></div>
-                    <p>Processing video... This may take a few minutes</p>
-                </div>
+                <!-- Action Buttons Card -->
+                <div class="card">
+                    <div class="card-body">
+                        <button class="btn btn-success" id="processBtn" disabled>🚀 Process Video</button>
+                        <button class="btn btn-secondary" id="clearAll">🗑️ Clear All</button>
 
-                <div class="status" id="status"></div>
+                        <div class="loading" id="loading">
+                            <div class="spinner"></div>
+                            <p id="processingStatus">Processing video with ReID enabled... This may take a few minutes</p>
+                            <p class="note">
+                                <strong>Note:</strong> First run will download ReID model (~10-50MB)
+                            </p>
+                        </div>
+
+                        <div class="status" id="status"></div>
+                    </div>
+                </div>
             </div>
 
+            <!-- Canvas Area -->
             <div class="canvas-area">
                 <canvas id="canvas"></canvas>
             </div>
-        </div>
         </div>
     </div>
 
@@ -462,52 +681,97 @@
         ];
         let colorIndex = 0;
 
-        // File upload
-        document.getElementById('videoFile').addEventListener('change', async (e) => {
+        // File upload with progress
+        document.getElementById('videoFile').addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (!file) return;
 
             const formData = new FormData();
             formData.append('video', file);
 
-            showStatus('Uploading video...', 'success');
+            // Show progress bar
+            const progressContainer = document.getElementById('uploadProgress');
+            const progressBar = document.getElementById('progressBar');
+            const uploadStatus = document.getElementById('uploadStatus');
 
-            try {
-                const response = await fetch('/upload', {
-                    method: 'POST',
-                    body: formData
-                });
+            progressContainer.style.display = 'block';
+            progressBar.style.width = '0%';
+            progressBar.textContent = '0%';
+            uploadStatus.textContent = 'Uploading video...';
 
-                const data = await response.json();
+            // Use XMLHttpRequest for upload progress
+            const xhr = new XMLHttpRequest();
 
-                if (data.success) {
-                    videoFile = data.filename;
-
-                    // Load preview image
-                    const img = new Image();
-                    img.onload = () => {
-                        currentImage = img;
-                        canvas.width = img.width;
-                        canvas.height = img.height;
-                        redraw();
-                        document.getElementById('processBtn').disabled = false;
-                    };
-                    img.src = data.preview + '?' + Date.now();
-
-                    document.getElementById('videoInfo').style.display = 'block';
-                    document.getElementById('videoDetails').innerHTML = `
-                        <strong>Resolution:</strong> ${data.width}x${data.height}<br>
-                        <strong>FPS:</strong> ${data.fps}<br>
-                        <strong>Frames:</strong> ${data.frames}
-                    `;
-
-                    showStatus('Video uploaded successfully!', 'success');
-                } else {
-                    showStatus('Upload failed: ' + data.error, 'error');
+            // Upload progress
+            xhr.upload.addEventListener('progress', (e) => {
+                if (e.lengthComputable) {
+                    const percentComplete = Math.round((e.loaded / e.total) * 100);
+                    progressBar.style.width = percentComplete + '%';
+                    progressBar.textContent = percentComplete + '%';
+                    uploadStatus.textContent = `Uploading... ${percentComplete}%`;
                 }
-            } catch (error) {
-                showStatus('Upload error: ' + error, 'error');
-            }
+            });
+
+            // Upload complete
+            xhr.addEventListener('load', () => {
+                if (xhr.status === 200) {
+                    try {
+                        const data = JSON.parse(xhr.responseText);
+
+                        if (data.success) {
+                            progressBar.style.width = '100%';
+                            progressBar.textContent = '100%';
+                            uploadStatus.textContent = 'Upload complete! Processing preview...';
+
+                            videoFile = data.filename;
+
+                            // Load preview image
+                            const img = new Image();
+                            img.onload = () => {
+                                currentImage = img;
+                                canvas.width = img.width;
+                                canvas.height = img.height;
+                                redraw();
+                                document.getElementById('processBtn').disabled = false;
+
+                                // Hide progress, show video info
+                                setTimeout(() => {
+                                    progressContainer.style.display = 'none';
+                                }, 1000);
+                            };
+                            img.src = data.preview + '?' + Date.now();
+
+                            document.getElementById('videoInfo').style.display = 'block';
+                            document.getElementById('videoDetails').innerHTML = `
+                                <strong>Resolution:</strong> ${data.width}x${data.height}<br>
+                                <strong>FPS:</strong> ${data.fps}<br>
+                                <strong>Frames:</strong> ${data.frames}
+                            `;
+
+                            showStatus('Video uploaded successfully!', 'success');
+                        } else {
+                            progressContainer.style.display = 'none';
+                            showStatus('Upload failed: ' + data.error, 'error');
+                        }
+                    } catch (error) {
+                        progressContainer.style.display = 'none';
+                        showStatus('Upload error: ' + error, 'error');
+                    }
+                } else {
+                    progressContainer.style.display = 'none';
+                    showStatus('Upload failed with status: ' + xhr.status, 'error');
+                }
+            });
+
+            // Upload error
+            xhr.addEventListener('error', () => {
+                progressContainer.style.display = 'none';
+                showStatus('Upload error: Network failure', 'error');
+            });
+
+            // Send request
+            xhr.open('POST', '/upload');
+            xhr.send(formData);
         });
 
         // Add zone button
@@ -682,7 +946,7 @@
 
             // Label
             ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
-            ctx.font = 'bold 16px Arial';
+            ctx.font = 'bold 16px Inter';
             ctx.fillText(zone.name, zone.points[0].x * canvas.width, zone.points[0].y * canvas.height - 10);
         }
 
@@ -711,7 +975,7 @@
             const midX = (line.start.x + line.end.x) / 2 * canvas.width;
             const midY = (line.start.y + line.end.y) / 2 * canvas.height;
             ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
-            ctx.font = 'bold 16px Arial';
+            ctx.font = 'bold 16px Inter';
             ctx.fillText(line.name, midX + 10, midY);
         }
 

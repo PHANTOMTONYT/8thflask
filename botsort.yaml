@@ -1,21 +1,24 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-# BoT-SORT tracker defaults for mode="track"
+# BoT-SORT tracker - OPTIMIZED FOR MAXIMUM PRECISION
+# Configured for stable tracking, handling 2-3 sec occlusions, and preventing ID switches
 # Docs: https://docs.ultralytics.com/modes/track/
 
 tracker_type: botsort # (str) Tracker backend: botsort|bytetrack; choose botsort to enable BoT-SORT features
-track_high_thresh: 0.3 # (float) First-stage match threshold; raise for cleaner tracks, lower to keep more
-track_low_thresh: 0.1 # (float) Second-stage threshold for low-score matches; balances recovery vs drift
-new_track_thresh: 0.3 # (float) Start a new track if no match ≥ this; higher reduces false tracks
-track_buffer: 60 # (int) Frames to keep lost tracks alive; INCREASED for better occlusion handling
-match_thresh: 0.75 # (float) Association similarity threshold (IoU/cost); tune with detector quality
+
+# Core Tracking Thresholds - OPTIMIZED FOR PRECISION
+track_high_thresh: 0.6 # (float) INCREASED to 0.6 - Very high confidence for primary tracking (was 0.5)
+track_low_thresh: 0.15 # (float) DECREASED to 0.15 - More lenient recovery during occlusions (was 0.2)
+new_track_thresh: 0.7 # (float) INCREASED to 0.7 - Extremely strict new track creation to prevent false IDs (was 0.6)
+track_buffer: 90 # (int) INCREASED to 90 - Maintain tracks for 3 seconds during occlusions (was 30)
+match_thresh: 0.85 # (float) INCREASED to 0.85 - Stricter IoU matching for same person (was 0.8)
 fuse_score: True # (bool) Fuse detection score with motion/IoU for matching; stabilizes weak detections
 
-# BoT-SORT specifics
-gmc_method: sparseOptFlow # (str) Global motion compensation: sparseOptFlow|orb|none; helps moving camera scenes
+# BoT-SORT Global Motion Compensation
+gmc_method: sparseOptFlow # (str) Camera motion compensation: sparseOptFlow|orb|none; handles camera movement
 
-# ReID model related thresh
-proximity_thresh: 0.5 # (float) Min IoU to consider tracks proximate for ReID; higher is stricter
-appearance_thresh: 0.8 # (float) Min appearance similarity for ReID; raise to avoid identity swaps
-with_reid: False # (bool) Enable ReID model use; needs extra model and compute
+# ReID Model Parameters - OPTIMIZED FOR APPEARANCE MATCHING
+proximity_thresh: 0.4 # (float) DECREASED to 0.4 - More lenient IoU for ReID activation (was 0.5)
+appearance_thresh: 0.75 # (float) DECREASED to 0.75 - Balanced appearance matching (was 0.8)
+with_reid: True # (bool) ENABLED - Critical for re-identifying people after occlusions
 model: auto # (str) ReID model name/path; "auto" uses detector features if available

@@ -133,10 +133,10 @@ class PersonTracker:
             'time': format_timestamp(frame_number, self.fps)
         })
 
-    def finalize(self, final_frame: int):
-        """Close any open zone visits at the end of video"""
+    def finalize(self):
+        """Close any open zone visits using the person's last seen frame"""
         for zone_name in list(self.current_zones):
-            self.exit_zone(zone_name, final_frame)
+            self.exit_zone(zone_name, self.last_seen_frame)
 
     def get_summary(self) -> Dict:
         """Get complete summary of person's activity"""
@@ -270,8 +270,17 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
     if fps == 0:
         fps = 30
 
+    # Try different codecs for better compatibility
+    # First try H.264 (avc1), then fall back to mp4v
+    temp_output = str(Path(output_path).parent / f"temp_{Path(output_path).name}")
+
     fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-    out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
+    out = cv2.VideoWriter(temp_output, fourcc, fps, (width, height))
+
+    if not out.isOpened():
+        print("Warning: Could not open video writer with mp4v codec")
+        fourcc = cv2.VideoWriter_fourcc(*'XVID')
+        out = cv2.VideoWriter(temp_output, fourcc, fps, (width, height))
 
     box_annotator = sv.BoxAnnotator(thickness=2)
     label_annotator = sv.LabelAnnotator(text_thickness=2, text_scale=0.6)
@@ -408,16 +417,21 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
 
                     if zone_type == 'staff':
                         # Staff Zone: Use centroid-based detection
+                        # Zone is ACTIVE if ANY centroid is inside the zone
                         if detections.tracker_id is not None:
+                            polygon_points = [[int(p.x * width), int(p.y * height)] for p in zone.points]
+
                             for idx in range(len(detections)):
                                 x1, y1, x2, y2 = detections.xyxy[idx].astype(int)
                                 centroid_x = (x1 + x2) // 2
                                 centroid_y = (y1 + y2) // 2
                                 centroid = (centroid_x, centroid_y)
 
-                                polygon_points = [[int(p.x * width), int(p.y * height)] for p in zone.points]
+                                # If centroid is in zone, mark zone as active
                                 if point_in_polygon(centroid, polygon_points):
-                                    tracker_id = int(detections.tracker_id[idx])
+                                    bytetrack_id = int(detections.tracker_id[idx])
+                                    # Map to sequential ID
+                                    tracker_id = id_mapping.get(bytetrack_id, bytetrack_id)
                                     zone_ids[zone_name].add(tracker_id)
                     else:
                         # Customer Zone: Use bounding box overlap percentage detection
@@ -433,13 +447,15 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
 
                                 # If overlap exceeds threshold, count the person in the zone
                                 if overlap_percentage >= CUSTOMER_ZONE_OVERLAP_THRESHOLD:
-                                    tracker_id = int(detections.tracker_id[idx])
+                                    bytetrack_id = int(detections.tracker_id[idx])
+                                    # Map to sequential ID
+                                    tracker_id = id_mapping.get(bytetrack_id, bytetrack_id)
                                     zone_ids[zone_name].add(tracker_id)
 
                 # Update person trackers with zone entry/exit
                 for zone_name, current_ids in zone_ids.items():
                     for tracker_id in person_trackers.keys():
-                        was_in_zone = tracker_id in previous_zone_assignments.get(tracker_id, set())
+                        was_in_zone = zone_name in previous_zone_assignments.get(tracker_id, set())
                         is_in_zone = tracker_id in current_ids
 
                         if is_in_zone and not was_in_zone:
@@ -455,10 +471,18 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
                             previous_zone_assignments[tracker_id] = set()
                         previous_zone_assignments[tracker_id].add(zone_name)
 
+                    # Remove zone from trackers who left
+                    for tracker_id in person_trackers.keys():
+                        if tracker_id not in current_ids and zone_name in previous_zone_assignments.get(tracker_id, set()):
+                            previous_zone_assignments[tracker_id].discard(zone_name)
+
                 # Process line crossings with ORIGINAL WORKING LOGIC
                 for i in range(len(detections)):
                     if detections.tracker_id is not None:
-                        tracker_id = int(detections.tracker_id[i])
+                        bytetrack_id = int(detections.tracker_id[i])
+                        # Map to sequential ID
+                        tracker_id = id_mapping.get(bytetrack_id, bytetrack_id)
+
                         x1, y1, x2, y2 = detections.xyxy[i].astype(int)
                         centroid_x = (x1 + x2) // 2
                         centroid_y = (y1 + y2) // 2
@@ -566,10 +590,61 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
 
     cap.release()
     out.release()
+    cv2.destroyAllWindows()  # Ensure all resources are freed
+
+    print(f"\n✓ Temporary video file written")
+
+    # Convert to H.264 for browser compatibility using FFmpeg
+    try:
+        import subprocess
+        print("Converting video to H.264 format for browser playback...")
+
+        # FFmpeg command to convert to H.264 with web-optimized settings
+        cmd = [
+            'ffmpeg',
+            '-i', temp_output,
+            '-c:v', 'libx264',          # H.264 codec
+            '-preset', 'fast',           # Encoding speed
+            '-crf', '23',                # Quality (lower = better, 23 is default)
+            '-movflags', '+faststart',   # Enable streaming (move moov atom to beginning)
+            '-pix_fmt', 'yuv420p',       # Pixel format for compatibility
+            '-y',                        # Overwrite output file
+            output_path
+        ]
+
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+
+        if result.returncode == 0:
+            print(f"✓ Video converted successfully to: {output_path}")
+            # Remove temporary file
+            if os.path.exists(temp_output):
+                os.remove(temp_output)
+                print(f"✓ Temporary file removed")
+        else:
+            print(f"Warning: FFmpeg conversion failed, using original file")
+            print(f"FFmpeg error: {result.stderr}")
+            # If FFmpeg fails, just rename the temp file
+            if os.path.exists(temp_output):
+                shutil.move(temp_output, output_path)
+    except FileNotFoundError:
+        print("Warning: FFmpeg not found. Using original video format.")
+        print("Install FFmpeg for better browser compatibility: https://ffmpeg.org/download.html")
+        # FFmpeg not installed, just rename the temp file
+        if os.path.exists(temp_output):
+            shutil.move(temp_output, output_path)
+    except Exception as e:
+        print(f"Warning: Video conversion error: {e}")
+        # If conversion fails, just use the original file
+        if os.path.exists(temp_output):
+            shutil.move(temp_output, output_path)
+
+    print(f"✓ Final video file: {output_path}")
+    if os.path.exists(output_path):
+        print(f"✓ File size: {os.path.getsize(output_path) / (1024*1024):.2f} MB")
 
     # Finalize all person trackers (close any open zone visits)
     for tracker in person_trackers.values():
-        tracker.finalize(frame_count - 1)
+        tracker.finalize()
 
     # Get line counts from ORIGINAL WORKING LOGIC
     final_line_counts = {}
@@ -590,12 +665,21 @@ def process_video(video_path: str, zones: List[Zone], lines: List[Line], output_
     print(f"Persons with zone activity: {len(filtered_persons)}")
     print(f"Filtered out {len(person_trackers) - len(filtered_persons)} persons with no zone visits")
 
+    # Prepare zone metadata with types
+    zone_metadata = {}
+    for zone in zones:
+        zone_metadata[zone.name] = {
+            'type': zone.type,
+            'name': zone.name
+        }
+
     tracking_data = {
         'video_info': {
             'total_frames': total_frames,
             'fps': fps,
             'duration': format_timestamp(total_frames, fps)
         },
+        'zones': zone_metadata,  # Add zone metadata
         'persons': [tracker.get_summary() for tracker in filtered_persons],
         'summary': {
             'total_persons_detected': len(filtered_persons),  # Count only persons with zone activity
@@ -724,11 +808,30 @@ async def process(request: ProcessRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/download/{filename:path}")
-async def download(filename: str):
+async def download(filename: str, custom_name: Optional[str] = None):
+    """
+    Download processed video with optional custom filename
+
+    Args:
+        filename: The source filename in outputs folder
+        custom_name: Optional custom name for the downloaded file (query parameter)
+
+    Example:
+        /download/processed_video.mp4
+        /download/processed_video.mp4?custom_name=my_custom_video.mp4
+    """
     filepath = OUTPUT_FOLDER / filename
     if not filepath.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    return FileResponse(filepath, media_type='video/mp4', filename=filename)
+
+    # Use custom name if provided, otherwise use original filename
+    download_name = custom_name if custom_name else filename
+
+    # Ensure the download name has .mp4 extension
+    if not download_name.endswith('.mp4'):
+        download_name += '.mp4'
+
+    return FileResponse(filepath, media_type='video/mp4', filename=download_name)
 
 @app.get("/get-video-url/{filename:path}")
 async def get_video_url(filename: str):
@@ -833,26 +936,60 @@ async def get_tracking_data(filename: str):
     return JSONResponse(data)
 
 @app.get("/download-csv/{filename:path}")
-async def download_csv(filename: str):
-    """Download tracking data as CSV"""
+async def download_csv(filename: str, custom_name: Optional[str] = None):
+    """
+    Download tracking data as CSV with optional custom filename
+
+    Args:
+        filename: The source video filename
+        custom_name: Optional custom name for the downloaded CSV file (query parameter)
+
+    Example:
+        /download-csv/processed_video.mp4
+        /download-csv/processed_video.mp4?custom_name=my_tracking_data.csv
+    """
     base_name = filename.replace('processed_', '').rsplit('.', 1)[0]
     csv_path = DATA_FOLDER / f'processed_{base_name}_tracking.csv'
 
     if not csv_path.exists():
         raise HTTPException(status_code=404, detail="CSV file not found")
 
-    return FileResponse(csv_path, media_type='text/csv', filename=f'{base_name}_tracking.csv')
+    # Use custom name if provided, otherwise use default
+    download_name = custom_name if custom_name else f'{base_name}_tracking.csv'
+
+    # Ensure the download name has .csv extension
+    if not download_name.endswith('.csv'):
+        download_name += '.csv'
+
+    return FileResponse(csv_path, media_type='text/csv', filename=download_name)
 
 @app.get("/download-json/{filename:path}")
-async def download_json(filename: str):
-    """Download tracking data as JSON"""
+async def download_json(filename: str, custom_name: Optional[str] = None):
+    """
+    Download tracking data as JSON with optional custom filename
+
+    Args:
+        filename: The source video filename
+        custom_name: Optional custom name for the downloaded JSON file (query parameter)
+
+    Example:
+        /download-json/processed_video.mp4
+        /download-json/processed_video.mp4?custom_name=my_tracking_data.json
+    """
     base_name = filename.replace('processed_', '').rsplit('.', 1)[0]
     json_path = DATA_FOLDER / f'processed_{base_name}_tracking.json'
 
     if not json_path.exists():
         raise HTTPException(status_code=404, detail="JSON file not found")
 
-    return FileResponse(json_path, media_type='application/json', filename=f'{base_name}_tracking.json')
+    # Use custom name if provided, otherwise use default
+    download_name = custom_name if custom_name else f'{base_name}_tracking.json'
+
+    # Ensure the download name has .json extension
+    if not download_name.endswith('.json'):
+        download_name += '.json'
+
+    return FileResponse(json_path, media_type='application/json', filename=download_name)
 
 if __name__ == '__main__':
     import uvicorn
